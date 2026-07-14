@@ -1,0 +1,1152 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// 1. USER MODULE
+// ==========================================
+
+enum UserRole {
+  ADMIN
+  USER
+  PARTNER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING
+}
+
+model User {
+  id               String       @id @default(uuid()) @db.Uuid
+  email            String       @unique
+  passwordHash     String
+  role             UserRole     @default(USER)
+  status           UserStatus   @default(ACTIVE)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  deletedAt        DateTime?
+
+  // Relations
+  profile          UserProfile?
+  setting          UserSetting?
+  sessions         UserSession[]
+  refreshTokens    UserRefreshToken[]
+  wallet           UserWallet?
+  holdings         Holding[]
+  orders           Order[]
+  watchlists       AssetWatch[]
+  sentReferrals    UserReferral[] @relation("Referrer")
+  receivedReferral UserReferral[] @relation("Referee")
+  achievements     UserAchievement[]
+  missions         UserMissionProgress[]
+  clubMemberships  CommunityClubMember[]
+  posts            CommunityPost[]
+  comments         CommunityComment[]
+  likes            CommunityLike[]
+  bookmarks        CommunityBookmark[]
+  reputation       CommunityReputation?
+  predictionVotes  PredictionVote[]
+  inventories      UserInventory[]
+  purchases        StorePurchase[]
+  premiums         PremiumPurchase[]
+  notifications    Notification[]
+  notifSettings    NotificationSetting[]
+  reportsFiled     UserReport[]   @relation("Reporter")
+  reportsAgainst   UserReport[]   @relation("ReportedUser")
+  botProfile       BotProfile?
+}
+
+model UserProfile {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @unique @db.Uuid
+  username    String   @unique
+  avatar      String   @default("/avatars/default.png")
+  biography   String?  @db.VarChar(500)
+  title       String?  @db.VarChar(100)
+  level       Int      @default(1)
+  xp          Int      @default(0)
+  rank        String   @default("Bronze V")
+  frameId     String   @default("default")
+  isPremium   Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserSetting {
+  id                       String   @id @default(uuid()) @db.Uuid
+  userId                   String   @unique @db.Uuid
+  theme                    String   @default("dark")
+  locale                   String   @default("en-IN")
+  emailNotificationsEnabled Boolean  @default(true)
+  pushNotificationsEnabled  Boolean  @default(true)
+  updatedAt                DateTime @updatedAt
+
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  ipAddress String?  @db.VarChar(45)
+  userAgent String?  @db.VarChar(255)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserRefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  token     String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserReferral {
+  id          String   @id @default(uuid()) @db.Uuid
+  referrerId  String   @db.Uuid
+  refereeId   String   @db.Uuid @unique
+  code        String   @db.VarChar(50)
+  rewardGiven Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  referrer    User     @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referee     User     @relation("Referee", fields: [refereeId], references: [id], onDelete: Cascade)
+}
+
+model UserWallet {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @unique @db.Uuid
+  balance       Float    @default(499.0)
+  lockedBalance Float    @default(0.0)
+  currency      String   @default("VC") @db.VarChar(10)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserAchievement {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  achievementId String   @db.VarChar(100)
+  claimedAt     DateTime?
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+}
+
+model UserMissionProgress {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  missionId     String   @db.VarChar(100)
+  progress      Int      @default(0)
+  completed     Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, missionId])
+}
+
+// ==========================================
+// 2. MARKET MODULE
+// ==========================================
+
+enum AssetStatus {
+  ACTIVE
+  HALTED
+  SUSPENDED
+}
+
+enum AssetType {
+  GAME
+  CRITICAL
+}
+
+model Asset {
+  id                String       @id @default(uuid()) @db.Uuid
+  symbol            String       @unique @db.VarChar(10)
+  name              String       @db.VarChar(100)
+  type              AssetType    @default(GAME)
+  outstandingShares Float
+  publicFloat       Float
+  lockedReserve     Float
+  status            AssetStatus  @default(ACTIVE)
+  logoUrl           String?      @db.VarChar(255)
+  description       String?      @db.VarChar(500)
+  currentPrice      Float        @default(100.0)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  deletedAt         DateTime?
+
+  // Relations
+  categories        AssetCategoryMapping[]
+  statistics        AssetStatistic?
+  priceHistories    AssetPriceHistory[]
+  ohlcHistories     AssetOHLC[]
+  watchlists        AssetWatch[]
+  sentiment         AssetSentiment?
+  popularity        AssetPopularity?
+  orders            Order[]
+  holdings          Holding[]
+  mmInventory       MarketMakerInventory?
+  liquidityPool     LiquidityPool?
+  volatilityConfig  VolatilityConfig?
+  marketPressure    MarketPressure?
+  momentumHistory   MomentumHistory[]
+  snapshots         MarketSnapshot[]
+  posts             CommunityPost[]
+  newsTags          NewsAssetTag[]
+  events            MarketEvent[]
+}
+
+model AssetCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(50)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now())
+
+  assets      AssetCategoryMapping[]
+}
+
+model AssetCategoryMapping {
+  id          String   @id @default(uuid()) @db.Uuid
+  assetId     String   @db.Uuid
+  categoryId  String   @db.Uuid
+
+  asset       Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  category    AssetCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, categoryId])
+}
+
+model AssetStatistic {
+  id            String   @id @default(uuid()) @db.Uuid
+  assetId       String   @unique @db.Uuid
+  currentPrice  Float
+  openPrice     Float
+  highPrice     Float
+  lowPrice      Float
+  previousClose Float
+  volume24h     Float    @default(0.0)
+  marketCap     Float
+  dailyChange   Float    @default(0.0)
+  volatility    Float    @default(0.1)
+  updatedAt     DateTime @updatedAt
+
+  asset         Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
+
+model AssetPriceHistory {
+  id        String   @id @default(uuid()) @db.Uuid
+  assetId   String   @db.Uuid
+  price     Float
+  volume    Float
+  timestamp DateTime @default(now())
+
+  asset     Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, timestamp])
+}
+
+enum OHLCInterval {
+  M1
+  M5
+  M15
+  M30
+  H1
+  H4
+  D1
+  W1
+  MN
+}
+
+model AssetOHLC {
+  id         String       @id @default(uuid()) @db.Uuid
+  assetId    String       @db.Uuid
+  interval   OHLCInterval
+  open       Float
+  high       Float
+  low        Float
+  close      Float
+  volume     Float
+  tradeCount Int          @default(0)
+  timestamp  DateTime
+
+  asset      Asset        @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, interval, timestamp])
+}
+
+model AssetWatch {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  assetId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asset     Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, assetId])
+}
+
+model AssetSentiment {
+  id           String   @id @default(uuid()) @db.Uuid
+  assetId      String   @unique @db.Uuid
+  bullishScore Float    @default(0.0)
+  neutralScore Float    @default(1.0)
+  bearishScore Float    @default(0.0)
+  updatedAt    DateTime @updatedAt
+
+  asset        Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
+
+model AssetPopularity {
+  id            String   @id @default(uuid()) @db.Uuid
+  assetId       String   @unique @db.Uuid
+  pageViews     Int      @default(0)
+  searchCount   Int      @default(0)
+  watchlistAdds Int      @default(0)
+  tradeCount    Int      @default(0)
+  newsCount     Int      @default(0)
+  score         Float    @default(0.0)
+  updatedAt     DateTime @updatedAt
+
+  asset         Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 3. TRADING MODULE
+// ==========================================
+
+enum OrderType {
+  BUY
+  SELL
+}
+
+enum OrderMethod {
+  MARKET
+  LIMIT
+  STOP
+  STOP_LIMIT
+}
+
+enum OrderStatus {
+  PENDING
+  PARTIALLY_FILLED
+  FILLED
+  CANCELLED
+  EXPIRED
+}
+
+model Order {
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @db.Uuid
+  assetId     String      @db.Uuid
+  type        OrderType
+  method      OrderMethod
+  price       Float?
+  stopPrice   Float?
+  quantity    Float
+  filledQty   Float       @default(0.0)
+  status      OrderStatus @default(PENDING)
+  timestamp   DateTime    @default(now())
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asset       Asset       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  buyTrades   Trade[]     @relation("BuyOrder")
+  sellTrades  Trade[]     @relation("SellOrder")
+}
+
+model Trade {
+  id           String   @id @default(uuid()) @db.Uuid
+  buyOrderId   String   @db.Uuid
+  sellOrderId  String   @db.Uuid
+  assetId      String   @db.Uuid
+  buyerId      String   @db.Uuid
+  sellerId     String   @db.Uuid
+  price        Float
+  quantity     Float
+  timestamp    DateTime @default(now())
+
+  buyOrder     Order    @relation("BuyOrder", fields: [buyOrderId], references: [id], onDelete: Cascade)
+  sellOrder    Order    @relation("SellOrder", fields: [sellOrderId], references: [id], onDelete: Cascade)
+  brokerageFees BrokerageFee[]
+}
+
+model Holding {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  assetId      String   @db.Uuid
+  quantity     Float
+  averagePrice Float
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asset        Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, assetId])
+}
+
+model PortfolioSnapshot {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  totalAssetValue Float
+  cashBalance     Float
+  totalNetWorth   Float
+  timestamp       DateTime @default(now())
+
+  @@index([userId, timestamp])
+}
+
+model BrokerageFee {
+  id             String   @id @default(uuid()) @db.Uuid
+  tradeId        String   @db.Uuid
+  userId         String   @db.Uuid
+  feeAmount      Float
+  percentageRate Float    @default(0.002)
+  timestamp      DateTime @default(now())
+
+  trade          Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 4. MARKET ENGINE MODULE
+// ==========================================
+
+model MarketConfig {
+  id                String   @id @default(uuid()) @db.Uuid
+  name              String   @default("System Configuration")
+  botsActive        Boolean  @default(true)
+  botAggressiveness Float    @default(0.5)
+  mmActive          Boolean  @default(true)
+  mmLiquidityTarget Float    @default(0.05)
+  isPaused          Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model MarketMakerInventory {
+  id                String   @id @default(uuid()) @db.Uuid
+  assetId           String   @unique @db.Uuid
+  totalSharesOwned  Float
+  lockedShares      Float    @default(0.0)
+  availableShares   Float
+  updatedAt         DateTime @updatedAt
+
+  asset             Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
+
+model LiquidityPool {
+  id           String   @id @default(uuid()) @db.Uuid
+  assetId      String   @unique @db.Uuid
+  cashReserve  Float
+  tokenReserve Float
+  targetSpread Float    @default(0.05)
+  updatedAt    DateTime @updatedAt
+
+  asset        Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
+
+model VolatilityConfig {
+  id            String   @id @default(uuid()) @db.Uuid
+  assetId       String   @unique @db.Uuid
+  maxPriceStep  Float    @default(0.02)
+  haltThreshold Float    @default(0.15)
+  updatedAt     DateTime @updatedAt
+
+  asset         Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
+
+model MarketPressure {
+  id               String   @id @default(uuid()) @db.Uuid
+  assetId          String   @unique @db.Uuid
+  buyPressure      Float    @default(0.0)
+  sellPressure     Float    @default(0.0)
+  imbalancePercent Float    @default(0.0)
+  timestamp        DateTime @default(now())
+
+  asset            Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
+
+model MomentumHistory {
+  id            String   @id @default(uuid()) @db.Uuid
+  assetId       String   @db.Uuid
+  momentumScore Float
+  intervalMins  Int      @default(5)
+  timestamp     DateTime @default(now())
+
+  asset         Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, timestamp])
+}
+
+model MarketSnapshot {
+  id             String   @id @default(uuid()) @db.Uuid
+  assetId        String   @db.Uuid
+  bidPrice       Float
+  askPrice       Float
+  lastTradePrice Float
+  bidDepth       Float
+  askDepth       Float
+  timestamp      DateTime @default(now())
+
+  asset          Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, timestamp])
+}
+
+// ==========================================
+// 5. COMMUNITY MODULE
+// ==========================================
+
+enum ClubRole {
+  OWNER
+  MODERATOR
+  MEMBER
+}
+
+enum PostType {
+  DISCUSSION
+  PREDICTION
+  TRADE_JOURNAL
+  PORTFOLIO_UPDATE
+  POLL
+  GUIDE
+  MARKET_ALERT
+}
+
+enum LikeTargetType {
+  POST
+  COMMENT
+}
+
+enum FollowTargetType {
+  TRADER
+  ASSET
+  CLUB
+}
+
+model CommunityClub {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(100)
+  description String   @db.VarChar(500)
+  avatarUrl   String?  @db.VarChar(255)
+  ownerId     String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  members     CommunityClubMember[]
+  posts       CommunityPost[]
+}
+
+model CommunityClubMember {
+  id       String   @id @default(uuid()) @db.Uuid
+  clubId   String   @db.Uuid
+  userId   String   @db.Uuid
+  role     ClubRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  club     CommunityClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, userId])
+}
+
+model CommunityPost {
+  id                 String         @id @default(uuid()) @db.Uuid
+  userId             String         @db.Uuid
+  clubId             String?        @db.Uuid
+  assetId            String?        @db.Uuid
+  type               PostType       @default(DISCUSSION)
+  title              String?        @db.VarChar(150)
+  content            String         @db.VarChar(2000)
+  isFlagged          Boolean        @default(false)
+  flagReason         String?        @db.VarChar(255)
+  predictionDataId   String?        @db.Uuid
+  tradeJournalDataId String?        @db.Uuid
+  portfolioShareDataId String?      @db.Uuid
+  pollDataId         String?        @db.Uuid
+  reputationEarned   Int            @default(2)
+  likesCount         Int            @default(0)
+  commentsCount      Int            @default(0)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime?
+
+  // Relations
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club               CommunityClub? @relation(fields: [clubId], references: [id], onDelete: SetNull)
+  asset              Asset?         @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  predictionData     PredictionData? @relation(fields: [predictionDataId], references: [id], onDelete: Cascade)
+  tradeJournalData   TradeJournalData? @relation(fields: [tradeJournalDataId], references: [id], onDelete: Cascade)
+  portfolioShareData PortfolioShareData? @relation(fields: [portfolioShareDataId], references: [id], onDelete: Cascade)
+  pollData           PollData?      @relation(fields: [pollDataId], references: [id], onDelete: Cascade)
+  comments           CommunityComment[]
+  bookmarks          CommunityBookmark[]
+  likes              CommunityLike[]
+}
+
+model PredictionData {
+  id           String          @id @default(uuid()) @db.Uuid
+  direction    String          @db.VarChar(15) // BULLISH or BEARISH
+  targetPrice  Float
+  durationDays Int             @default(7)
+  confidence   Int             @default(80)
+  isResolved   Boolean         @default(false)
+  isCorrect    Boolean?
+  targetDate   DateTime
+  createdAt    DateTime        @default(now())
+
+  // Relations
+  posts        CommunityPost[]
+  votes        PredictionVote[]
+}
+
+model PredictionVote {
+  id           String   @id @default(uuid()) @db.Uuid
+  predictionId String   @db.Uuid
+  userId       String   @db.Uuid
+  vote         String   @db.VarChar(15) // AGREE or DISAGREE
+  createdAt    DateTime @default(now())
+
+  prediction   PredictionData @relation(fields: [predictionId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([predictionId, userId])
+}
+
+model TradeJournalData {
+  id        String   @id @default(uuid()) @db.Uuid
+  action    String   @db.VarChar(10) // BUY or SELL
+  quantity  Float
+  price     Float
+  reason    String   @db.VarChar(255)
+  createdAt DateTime @default(now())
+
+  posts     CommunityPost[]
+}
+
+model PortfolioShareData {
+  id               String   @id @default(uuid()) @db.Uuid
+  totalValue       Float
+  weeklyReturn     Float
+  topHoldingSymbol String   @db.VarChar(10)
+  createdAt        DateTime @default(now())
+
+  posts            CommunityPost[]
+}
+
+model PollData {
+  id        String   @id @default(uuid()) @db.Uuid
+  question  String   @db.VarChar(255)
+  options   String   @db.VarChar(1000) // JSON Array formatted text
+  createdAt DateTime @default(now())
+
+  posts     CommunityPost[]
+}
+
+model CommunityComment {
+  id         String             @id @default(uuid()) @db.Uuid
+  postId     String             @db.Uuid
+  userId     String             @db.Uuid
+  parentId   String?            @db.Uuid
+  content    String             @db.VarChar(1000)
+  isPinned   Boolean            @default(false)
+  isFlagged  Boolean            @default(false)
+  likesCount Int                @default(0)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+  deletedAt  DateTime?
+
+  post       CommunityPost      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent     CommunityComment?  @relation("Thread", fields: [parentId], references: [id], onDelete: Cascade)
+  replies    CommunityComment[] @relation("Thread")
+  likes      CommunityLike[]
+}
+
+model CommunityLike {
+  id         String         @id @default(uuid()) @db.Uuid
+  userId     String         @db.Uuid
+  postId     String?        @db.Uuid
+  commentId  String?        @db.Uuid
+  createdAt  DateTime       @default(now())
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post       CommunityPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment    CommunityComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@unique([userId, commentId])
+}
+
+model CommunityBookmark {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  postId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+}
+
+model CommunityFollow {
+  id         String           @id @default(uuid()) @db.Uuid
+  followerId String           @db.Uuid
+  targetId   String           @db.Uuid
+  targetType FollowTargetType
+  createdAt  DateTime         @default(now())
+
+  @@unique([followerId, targetId, targetType])
+}
+
+model CommunityReputation {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @unique @db.Uuid
+  score             Int      @default(100)
+  helpfulPostsCount Int      @default(0)
+  updatedAt         DateTime @updatedAt
+
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 6. STORE MODULE
+// ==========================================
+
+enum StoreItemType {
+  THEME
+  FRAME
+  TITLE
+  BADGE
+}
+
+model StoreItem {
+  id          String        @id @default(uuid()) @db.Uuid
+  sku         String        @unique @db.VarChar(50)
+  name        String        @db.VarChar(100)
+  description String        @db.VarChar(255)
+  price       Float
+  type        StoreItemType
+  itemAssetUrl String?      @db.VarChar(255)
+  isAvailable Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  inventories UserInventory[]
+  purchases   StorePurchase[]
+  bundleItems StoreBundleItem[]
+}
+
+model UserInventory {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  storeItemId String   @db.Uuid
+  isEquipped  Boolean  @default(false)
+  unlockedAt  DateTime @default(now())
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item        StoreItem @relation(fields: [storeItemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, storeItemId])
+}
+
+model StorePurchase {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  storeItemId   String   @db.Uuid
+  transactionId String   @unique @db.VarChar(100)
+  pricePaid     Float
+  purchasedAt   DateTime @default(now())
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item          StoreItem @relation(fields: [storeItemId], references: [id], onDelete: Cascade)
+}
+
+model StoreBundle {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(100)
+  description String   @db.VarChar(255)
+  price       Float
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  items       StoreBundleItem[]
+}
+
+model StoreBundleItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  bundleId    String   @db.Uuid
+  storeItemId String   @db.Uuid
+
+  bundle      StoreBundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  item        StoreItem   @relation(fields: [storeItemId], references: [id], onDelete: Cascade)
+
+  @@unique([bundleId, storeItemId])
+}
+
+// ==========================================
+// 7. PREMIUM MODULE
+// ==========================================
+
+enum PremiumStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PremiumBenefitType {
+  FEE_DISCOUNT
+  EXCLUSIVE_BADGE
+  MORE_WATCHLISTS
+}
+
+model PremiumPlan {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @unique @db.VarChar(50)
+  durationDays Int      @default(30)
+  price        Float
+  description  String   @db.VarChar(255)
+  isAvailable  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  purchases    PremiumPurchase[]
+  benefits     PremiumBenefit[]
+}
+
+model PremiumPurchase {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @db.Uuid
+  planId    String        @db.Uuid
+  amountPaid Float
+  startsAt  DateTime
+  endsAt    DateTime
+  autoRenew Boolean       @default(true)
+  status    PremiumStatus @default(ACTIVE)
+  createdAt DateTime      @default(now())
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan      PremiumPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+model PremiumBenefit {
+  id          String             @id @default(uuid()) @db.Uuid
+  planId      String             @db.Uuid
+  type        PremiumBenefitType
+  value       String             @db.VarChar(100)
+  description String             @db.VarChar(255)
+
+  plan        PremiumPlan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 8. NEWS & EVENTS MODULE
+// ==========================================
+
+enum NewsImpact {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+}
+
+enum MarketEventCategory {
+  GAME_UPDATE
+  PATCH_NOTES
+  TOURNAMENT
+  ESPORTS_VICTORY
+  SEASON_LAUNCH
+  PLAYER_COUNT_INCREASE
+  PLAYER_COUNT_DECREASE
+  MAJOR_BUG
+  SERVER_OUTAGE
+  CONTENT_CREATOR_PROMOTION
+  NEGATIVE_COMMUNITY_REACTION
+  NEW_DLC
+  COLLABORATION
+  ANNIVERSARY_EVENT
+  MOVIE_RELEASE
+  GAME_DELAY
+  GAME_SHUTDOWN_RUMOUR
+  ADMIN_EVENT
+}
+
+enum MarketEventStatus {
+  UPCOMING
+  ACTIVE
+  COOLING_DOWN
+  EXPIRED
+}
+
+model NewsStory {
+  id             String   @id @default(uuid()) @db.Uuid
+  title          String   @db.VarChar(150)
+  content        String   @db.VarChar(2000)
+  impact         NewsImpact @default(NEUTRAL)
+  sentimentScore Float    @default(0.0)
+  url            String?  @db.VarChar(255)
+  source         String   @default("VStock Bureau") @db.VarChar(50)
+  timestamp      DateTime @default(now())
+
+  categories     NewsCategoryMapping[]
+  assetTags      NewsAssetTag[]
+}
+
+model NewsCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(50)
+  description String?  @db.VarChar(255)
+
+  stories     NewsCategoryMapping[]
+}
+
+model NewsCategoryMapping {
+  id          String   @id @default(uuid()) @db.Uuid
+  newsId      String   @db.Uuid
+  categoryId  String   @db.Uuid
+
+  news        NewsStory @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  category    NewsCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([newsId, categoryId])
+}
+
+model NewsAssetTag {
+  id      String   @id @default(uuid()) @db.Uuid
+  newsId  String   @db.Uuid
+  assetId String   @db.Uuid
+
+  news    NewsStory @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  asset   Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([newsId, assetId])
+}
+
+model MarketEvent {
+  id            String              @id @default(uuid()) @db.Uuid
+  title         String              @db.VarChar(150)
+  description   String              @db.VarChar(1000)
+  category      MarketEventCategory
+  impact        String              @default("MEDIUM") @db.VarChar(15) // LOW, MEDIUM, HIGH
+  impactLevel   String?             @db.VarChar(15)
+  status        MarketEventStatus   @default(ACTIVE)
+  startTick     Int
+  durationTicks Int
+  decayRate     Float               @default(0.05)
+  assetId       String?             @db.Uuid
+  startTime     DateTime?
+  endTime       DateTime?
+  createdAt     DateTime            @default(now())
+
+  asset         Asset?              @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  impacts       MarketEventImpact[]
+}
+
+model MarketEventImpact {
+  id                String   @id @default(uuid()) @db.Uuid
+  marketEventId     String   @db.Uuid
+  demandImpact      Float    @default(0.0)
+  supplyImpact      Float    @default(0.0)
+  momentumImpact    Float    @default(0.0)
+  volatilityImpact  Float    @default(0.0)
+  liquidityImpact   Float    @default(0.0)
+  currentValueScale Float    @default(1.0)
+
+  marketEvent       MarketEvent @relation(fields: [marketEventId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 9. NOTIFICATION MODULE
+// ==========================================
+
+enum NotificationType {
+  PRICE_ALERT
+  SYSTEM_ALERT
+  SOCIAL_ALERT
+  TRANSACTION_ALERT
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(100)
+  message   String           @db.VarChar(500)
+  isRead    Boolean          @default(false)
+  linkUrl   String?          @db.VarChar(255)
+  createdAt DateTime         @default(now())
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NotificationSetting {
+  id           String           @id @default(uuid()) @db.Uuid
+  userId       String           @db.Uuid
+  type         NotificationType
+  emailEnabled Boolean          @default(true)
+  pushEnabled  Boolean          @default(true)
+  inAppEnabled Boolean          @default(true)
+
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+}
+
+// ==========================================
+// 10. ADMIN MODULE
+// ==========================================
+
+enum AuditCategory {
+  FINANCE
+  TRADING
+  ACCESS
+  POLICY
+}
+
+model AdminLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  adminId   String   @db.Uuid
+  action    String   @db.VarChar(100)
+  targetId  String?  @db.VarChar(100)
+  ipAddress String?  @db.VarChar(45)
+  timestamp DateTime @default(now())
+}
+
+model AuditLog {
+  id        String        @id @default(uuid()) @db.Uuid
+  category  AuditCategory
+  details   String        @db.VarChar(1000)
+  actorId   String        @db.Uuid
+  ipAddress String?       @db.VarChar(45)
+  timestamp DateTime      @default(now())
+}
+
+enum ReportStatus {
+  PENDING
+  RESOLVED
+  DISMISSED
+}
+
+model UserReport {
+  id           String       @id @default(uuid()) @db.Uuid
+  reporterId   String       @db.Uuid
+  reportedId   String       @db.Uuid
+  targetId     String       @db.Uuid
+  targetType   String       @db.VarChar(30) // USER, POST, COMMENT
+  reason       String       @db.VarChar(255)
+  status       ReportStatus @default(PENDING)
+  details      String?      @db.VarChar(1000)
+  createdAt    DateTime     @default(now())
+
+  reporter     User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser User         @relation("ReportedUser", fields: [reportedId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 11. BOT MODULE
+// ==========================================
+
+enum BotStrategyStyle {
+  CONSERVATIVE
+  SWING
+  DAY_TRADER
+  SCALPER
+  MOMENTUM
+  NEWS
+  VALUE
+  WHALE
+}
+
+model BotProfile {
+  id            String           @id @default(uuid()) @db.Uuid
+  userId        String           @unique @db.Uuid
+  style         BotStrategyStyle
+  riskScore     Float            @default(0.3)
+  reactionSpeed Int              @default(120) // Reaction speed limit in seconds
+  isActive      Boolean          @default(true)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  strategies    BotStrategy[]
+  portfolios    BotPortfolioHistory[]
+}
+
+model BotStrategy {
+  id           String     @id @default(uuid()) @db.Uuid
+  botProfileId String     @db.Uuid
+  indicatorName String     @db.VarChar(50) // momentum, volatility, daily_change
+  thresholdVal Float
+  logicOperator String     @db.VarChar(5) // gt, lt, eq
+  createdAt    DateTime   @default(now())
+
+  bot          BotProfile @relation(fields: [botProfileId], references: [id], onDelete: Cascade)
+}
+
+model BotPortfolioHistory {
+  id            String     @id @default(uuid()) @db.Uuid
+  botProfileId  String     @db.Uuid
+  timestamp     DateTime   @default(now())
+  totalNetWorth Float
+  cashBalance   Float
+  holdingsValue Float
+
+  bot           BotProfile @relation(fields: [botProfileId], references: [id], onDelete: Cascade)
+
+  @@index([botProfileId, timestamp])
+}
+
+// ==========================================
+// 12. ANALYTICS MODULE
+// ==========================================
+
+model PlatformDailyStats {
+  id                      String   @id @default(uuid()) @db.Uuid
+  totalVolumeTraded       Float    @default(0.0)
+  totalTradesCount        Int      @default(0)
+  totalBrokerageCollected Float    @default(0.0)
+  newUsersCount           Int      @default(0)
+  activeUsersCount        Int      @default(0)
+  timestamp               DateTime @default(now())
+
+  @@index([timestamp])
+}
+
+enum LeaderboardCategory {
+  REPUTATION
+  PERFORMANCE
+  WEALTH
+}
+
+model LeaderboardSnapshot {
+  id        String              @id @default(uuid()) @db.Uuid
+  rank      Int
+  userId    String              @db.Uuid
+  score     Float
+  category  LeaderboardCategory
+  timestamp DateTime            @default(now())
+
+  @@index([category, timestamp])
+}
