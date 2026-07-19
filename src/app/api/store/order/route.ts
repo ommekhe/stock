@@ -5,10 +5,19 @@ import Razorpay from 'razorpay';
 
 const prisma = new PrismaClient();
 
-const razorpay = new Razorpay({
-  key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '',
-  key_secret: process.env.RAZORPAY_KEY_SECRET || '',
-});
+function createRazorpayClient() {
+  const keyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
+  if (!keyId || !keySecret) {
+    throw new Error('Payment service is not configured.');
+  }
+
+  return new Razorpay({
+    key_id: keyId,
+    key_secret: keySecret,
+  });
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -65,6 +74,7 @@ export async function POST(req: NextRequest) {
 
     // 3. Create order on Razorpay
     // Note: Razorpay accepts amount in the smallest currency unit (Paise for INR, so price * 100)
+    const razorpay = createRazorpayClient();
     const amountInPaise = Math.round(price * 100);
     const rzpOrder = await razorpay.orders.create({
       amount: amountInPaise,
