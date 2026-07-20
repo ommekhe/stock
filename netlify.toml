@@ -1,0 +1,7 @@
+# Netlify Configuration for Next.js App Router
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
